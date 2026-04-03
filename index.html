@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Closest Pair of Points</title>
+    <style>
+        :root {
+            --bg-color: #1a0b2e;
+            --card-bg: #2d144d;
+            --text-main: #f8fafc;
+            --accent-purple: #a855f7;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-gold: #fbbf24;
+            --border-color: #4c1d95;
+        }
+
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 420px; background: var(--card-bg); border-right: 2px solid var(--border-color); padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        .main-content { flex-grow: 1; padding: 20px; display: flex; flex-direction: column; gap: 20px; }
+        #viz-area { flex-grow: 1; background: #0f051a; border-radius: 12px; border: 2px solid var(--border-color); position: relative; }
+        svg { width: 100%; height: 100%; }
+
+        input[type="range"] { -webkit-appearance: none; width: 100%; background: var(--border-color); height: 6px; border-radius: 5px; outline: none; margin: 10px 0; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; background: var(--accent-purple); border-radius: 50%; cursor: pointer; border: 2px solid white; transition: 0.2s; }
+        input[type="range"]::-webkit-slider-thumb:hover { background: var(--accent-gold); transform: scale(1.1); }
+
+        .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        button { padding: 10px; border-radius: 6px; border: none; background: #4c1d95; color: white; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button:hover { background: var(--accent-purple); box-shadow: 0 0 10px var(--accent-purple); }
+        .btn-reset { background: #450a0a; }
+        .btn-reset:hover { background: var(--accent-red); }
+
+        .panel { background: #1a0b2e; padding: 15px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .code-block { font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.6; }
+        .highlight { background: rgba(168, 85, 247, 0.3); border-left: 4px solid var(--accent-purple); padding-left: 8px; border-radius: 2px; color: var(--accent-gold); }
+        
+        line.compare { stroke: var(--accent-gold); stroke-width: 3; stroke-dasharray: 5; }
+        line.split { stroke: var(--accent-red); stroke-width: 2; stroke-dasharray: 10; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2 style="margin-top:0; color: var(--accent-purple);">Controls</h2>
+    <div style="display:flex; flex-direction:column; gap:5px;">
+        <label>Algorithm</label>
+        <select id="algo-select" onchange="updateAlgoUI()" style="padding:8px; background:#1a0b2e; color:white; border:1px solid var(--border-color); border-radius:4px;">
+            <option value="dc">Divide & Conquer (O(n log n))</option>
+            <option value="brute">Brute Force (O(n²))</option>
+        </select>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:5px;">
+        <label>Points: <span id="n-val" style="color:var(--accent-gold)">15</span></label>
+        <input type="range" id="n-slider" min="4" max="40" value="15" oninput="document.getElementById('n-val').innerText=this.value">
+    </div>
+    <div style="display:flex; flex-direction:column; gap:5px;">
+        <label>Speed: <span id="speed-text" style="color:var(--accent-gold)">1.0x</span></label>
+        <input type="range" id="speed-slider" min="0.25" max="4" step="0.25" value="1" oninput="document.getElementById('speed-text').innerText=this.value + 'x'">
+    </div>
+    <button onclick="initPoints()">Shuffle / New Points</button>
+    <div class="btn-grid">
+        <button onclick="buildSteps()">Build Steps</button>
+        <button onclick="playNextStep()">Step</button>
+        <button onclick="startAutoPlay()">Play</button>
+        <button onclick="pauseAutoPlay()">Pause</button>
+        <button class="btn-reset" onclick="location.reload()">Reset</button>
+    </div>
+    <div class="stats-grid">
+        <div class="panel">Step: <b id="step-count" style="color:var(--accent-purple)">0/0</b></div>
+        <div class="panel">Status: <b id="status" style="color:var(--accent-green)">Idle</b></div>
+        <div class="panel">Comparisons: <b id="comp-count" style="color:var(--accent-gold)">0</b></div>
+        <div class="panel">Min Dist: <b id="min-dist" style="color:var(--accent-gold)">∞</b></div>
+    </div>
+    <div class="panel">
+        <h4 style="margin-top:0; color:var(--accent-purple)">Step Explanation</h4>
+        <div id="explanation" style="font-size:14px; color:#cbd5e1;">Click "Build Steps" to start.</div>
+    </div>
+</div>
+
+<div class="main-content">
+    <header>
+        <h1 style="margin:0; background: linear-gradient(to right, #a855f7, #fbbf24); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Closest Pair of Points</h1>
+    </header>
+    <div id="viz-area"><svg id="canvas"></svg></div>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; height:250px;">
+        <div class="panel" style="overflow-y:auto;">
+            <h4 style="margin-top:0; color:var(--accent-purple)">Pseudocode</h4>
+            <div class="code-block" id="pseudocode-container"></div>
+        </div>
+        <div class="panel">
+            <h4 style="margin-top:0; color:var(--accent-purple)">Algorithm Overview</h4>
+            <p id="algo-desc" style="font-size:13px; line-height:1.4; color:#cbd5e1;"></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let points = [], steps = [], currentStep = 0, isPlaying = false, timer = null;
+    const canvas = document.getElementById('canvas');
+
+    function updateAlgoUI() {
+        const algo = document.getElementById('algo-select').value;
+        const container = document.getElementById('pseudocode-container');
+        const desc = document.getElementById('algo-desc');
+        if (algo === 'brute') {
+            desc.innerText = "Brute Force checks every pair. It is simple but slow O(n²).";
+            container.innerHTML = `<div id="l0">BruteForce(P):</div><div id="l1">&nbsp;&nbsp;minDist = infinity</div><div id="l2">&nbsp;&nbsp;for each point i in P:</div><div id="l3">&nbsp;&nbsp;&nbsp;&nbsp;for each point j after i:</div><div id="l4">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;d = distance(i, j)</div><div id="l5">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;if d < minDist: update</div>`;
+        } else {
+            desc.innerText = "Divide & Conquer splits points by X recursively. It then checks a center strip of width 2δ.";
+            container.innerHTML = `<div id="l0">ClosestPair(P):</div><div id="l1">&nbsp;&nbsp;Sort points by X</div><div id="l2">&nbsp;&nbsp;Divide P into Left and Right</div><div id="l3">&nbsp;&nbsp;δ = min(Solve(Left), Solve(Right))</div><div id="l4">&nbsp;&nbsp;Build Strip of width 2δ</div><div id="l5">&nbsp;&nbsp;Scan Strip (max 7 checks/point)</div>`;
+        }
+        resetLogic();
+    }
+
+    function initPoints() {
+        const n = document.getElementById('n-slider').value;
+        points = Array.from({length: n}, () => ({ x: Math.random() * (canvas.clientWidth - 100) + 50, y: Math.random() * (canvas.clientHeight - 100) + 50, id: Math.random() }));
+        drawPoints();
+        resetLogic();
+    }
+
+    function drawPoints() {
+        canvas.innerHTML = '';
+        points.forEach(p => {
+            const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 7);
+            c.setAttribute("fill", "var(--accent-purple)");
+            canvas.appendChild(c);
+        });
+    }
+
+    function resetLogic() {
+        steps = []; currentStep = 0; pauseAutoPlay();
+        document.getElementById('step-count').innerText = "0/0";
+        document.getElementById('comp-count').innerText = "0";
+        document.getElementById('min-dist').innerText = "∞";
+        document.getElementById('status').innerText = "Ready";
+        document.querySelectorAll('.compare, .split').forEach(l => l.remove());
+    }
+
+    function buildSteps() {
+        resetLogic();
+        const algo = document.getElementById('algo-select').value;
+        let pSorted = [...points].sort((a, b) => a.x - b.x);
+        if (algo === 'brute') { generateBruteSteps(pSorted); } 
+        else { steps.push({line: 1, msg: "Sorting points by X.", type: 'info'}); generateDCSteps(pSorted); }
+        document.getElementById('step-count').innerText = `0/${steps.length}`;
+    }
+
+    function generateBruteSteps(pts) {
+        let minD = Infinity;
+        for(let i=0; i<pts.length; i++) {
+            for(let j=i+1; j<pts.length; j++) {
+                let d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+                steps.push({ type: 'compare', pts: [pts[i], pts[j]], dist: d, line: 4, msg: `Distance: ${d.toFixed(1)}` });
+                if(d < minD) { minD = d; steps.push({type: 'update', dist: minD, line: 5, msg: `New min: ${minD.toFixed(1)}`}); }
+            }
+        }
+    }
+
+    function generateDCSteps(pts) {
+        if (pts.length <= 3) { generateBruteSteps(pts); return; }
+        let mid = Math.floor(pts.length / 2);
+        steps.push({type: 'split', x: pts[mid].x, line: 2, msg: `Split at X = ${pts[mid].x.toFixed(0)}`});
+        generateDCSteps(pts.slice(0, mid));
+        generateDCSteps(pts.slice(mid));
+        steps.push({line: 5, msg: "Checking merge strip.", type: 'info'});
+    }
+
+    function playNextStep() {
+        if(currentStep >= steps.length) { pauseAutoPlay(); return; }
+        const step = steps[currentStep];
+        document.querySelectorAll('.highlight').forEach(el => el.classList.remove('highlight'));
+        const lineEl = document.getElementById(`l${step.line}`);
+        if(lineEl) lineEl.classList.add('highlight');
+        document.getElementById('explanation').innerText = step.msg;
+        if(step.type === 'compare') {
+            document.querySelectorAll('.compare').forEach(l => l.remove());
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", step.pts[0].x); line.setAttribute("y1", step.pts[0].y);
+            line.setAttribute("x2", step.pts[1].x); line.setAttribute("y2", step.pts[1].y);
+            line.setAttribute("class", "compare"); canvas.appendChild(line);
+            document.getElementById('comp-count').innerText = parseInt(document.getElementById('comp-count').innerText) + 1;
+        } else if(step.type === 'update') {
+            document.getElementById('min-dist').innerText = step.dist.toFixed(1);
+        } else if(step.type === 'split') {
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute("x1", step.x); line.setAttribute("y1", 0); line.setAttribute("x2", step.x); line.setAttribute("y2", 1000);
+            line.setAttribute("class", "split"); canvas.appendChild(line);
+        }
+        currentStep++;
+        document.getElementById('step-count').innerText = `${currentStep}/${steps.length}`;
+    }
+
+    function startAutoPlay() {
+        if(isPlaying) return;
+        isPlaying = true;
+        timer = setInterval(playNextStep, 1000 / document.getElementById('speed-slider').value);
+        document.getElementById('status').innerText = "Playing";
+    }
+
+    function pauseAutoPlay() { isPlaying = false; clearInterval(timer); document.getElementById('status').innerText = "Paused"; }
+
+    window.onload = () => { updateAlgoUI(); initPoints(); };
+</script>
+</body>
+</html>
